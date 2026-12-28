@@ -97,7 +97,7 @@ If you need stronger boundaries, containerize or sandbox Pi. See [packages/codin
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines and [AGENTS.md](AGENTS.md) for project-specific rules (for both humans and agents).  Longer term plans for Pi can also be found in [RFCs](https://rfc.earendil.com/keyword/pi/).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines and [AGENTS.md](AGENTS.md) for project-specific rules (for both humans and agents).  Longer term plans for Pi can also be found in [RFCs](https://rfc.earendil.com/keyword/pi).
 
 ## Development
 
@@ -106,9 +106,35 @@ npm install --ignore-scripts  # Install all dependencies without running lifecyc
 npm run build         # Refresh model data, then build all packages
 npm run build:offline # Rebuild using existing model data without network access
 npm run check         # Lint, format, and type check
-./test.sh            # Run tests (skips LLM-dependent tests without API keys)
+./test.sh            # Run the package tests (see Running tests)
 ./pi-test.sh         # Run pi from sources (can be run from any directory)
 ```
+
+### Running tests
+
+```bash
+# All package tests (packages/*, not Pi Roam); needs rg and fd on PATH
+./test.sh
+
+# One part of them: coding-agent, durable, chord or other
+./test.sh scripts/test-suite.sh chord
+
+# One test file, from its package's folder
+cd packages/ai
+node ../../node_modules/vitest/dist/cli.js --run test/<file>.test.ts
+
+# One pi-tui test file (it uses node:test, not vitest)
+cd packages/tui
+node --test test/<file>.test.ts
+
+# Pi Roam's test files (Node 26); PI_ROAM_BROWSER_TESTS=1 also runs the full-page browser tests
+cd apps/roam
+npm test -- plugins/chrome/test/theme.test.ts
+```
+
+Use `./test.sh` rather than `npm test` at the root: it runs without your API keys and settings, while `npm test` also runs tests against real providers when it finds keys. Run `npm run build` first: the full Chord and Durable suites need it.
+
+Pi Roam's tests are described in [apps/roam/docs/testing.md](apps/roam/docs/testing.md). CI runs everything, Pi Roam's whole suite included, on every push to `main` and every release tag; pull requests run everything but that suite. `gh workflow run pi-roam-tests.yml --ref <branch>` runs it for a branch.
 
 ### Using local packages outside the monorepo
 
@@ -198,6 +224,10 @@ I regularly publish my own `pi-mono` work sessions here:
 ## License
 
 MIT
+
+### Forks and the Google AI Ultra plan sign-in
+
+pi's Google AI Ultra plan sign-in uses a Google OAuth client that Google approved for pi only (`PI_GOOGLE_AI_ULTRA_CLIENT` in [`packages/coding-agent/src/core/client-identity.ts`](packages/coding-agent/src/core/client-identity.ts)). Forks and other apps built on pi's packages must register their own Google OAuth client and replace pi's. `@earendil-works/pi-ai` ships no client; see "OAuth Providers" in [`packages/ai/README.md`](packages/ai/README.md#oauth-providers).
 
 <p align="center">
   <a href="https://pi.dev">pi.dev</a> domain graciously donated by

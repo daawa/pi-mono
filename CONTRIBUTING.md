@@ -64,7 +64,7 @@ npm run check
 ./test.sh
 ```
 
-Both must pass.
+Both must pass. How to run a single test file or Pi Roam's tests: [Running tests](README.md#running-tests).
 
 Do not edit `CHANGELOG.md`. Changelog entries are added by maintainers.
 
@@ -99,4 +99,4 @@ No. It is a guardrail against burnout and tracker spam. Short, concrete, reprodu
 ## Where can I learn about plans?
 
 Earendil uses RFCs to discuss larger changes.  Not all of them are public, but
-quite a few are.  They can be found at [rfc.earendil.com](https://rfc.earendil.com/keyword/pi/).
+quite a few are.  They can be found at [rfc.earendil.com](https://rfc.earendil.com/keyword/pi).

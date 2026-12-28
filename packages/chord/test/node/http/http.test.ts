@@ -5,6 +5,7 @@
 // component's own answers, throwing routes and wraps, a reload swapping a route while a request runs, `close` (also
 // while authenticating), a mounted handler, and requests' scopes collected.
 
+import { InMemoryTelemetryContext, type TelemetryCarrier, type TelemetryContext } from "@earendil-works/pi-telemetry";
 import { describe, expect, it, vi } from "vitest";
 import { withAbortSignal } from "../../../src/context/index.ts";
 import { arr, local, method, str } from "../../../src/contracts/index.ts";
@@ -20,6 +21,10 @@ const whoami = contributing({
 		"GET /whoami": {
 			public: true,
 			handler: async (_request, ctx) => ({ kind: "json", value: ctx.principal ?? null }),
+		},
+		"GET /framer": {
+			public: true,
+			handler: async (request) => ({ kind: "json", value: request.framer ?? null }),
 		},
 	},
 });
@@ -295,7 +300,7 @@ describe("default headers", () => {
 		await plain.close();
 	});
 
-	it("lets a relay's verified request through with its framer", async () => {
+	it("lets a relay's verified request through with its framer, which routes read", async () => {
 		const server = await served({
 			"@app/who": whoami,
 			"@app/relay": contributing({
@@ -315,6 +320,10 @@ describe("default headers", () => {
 		const relayed = await send(server.port, "GET", "/whoami", { headers: { ...forwarded, "x-relay": "secret" } });
 		expect(relayed.status).toBe(200);
 		expect(relayed.headers["content-security-policy"]).toContain("frame-ancestors https://relay.example");
+		// A route with a CSP of its own reads the framer, to name it in its own frame-ancestors.
+		const framer = await send(server.port, "GET", "/framer", { headers: { ...forwarded, "x-relay": "secret" } });
+		expect(framer.body.toString()).toBe('"https://relay.example"');
+		expect((await send(server.port, "GET", "/framer")).body.toString()).toBe("null");
 		await server.close();
 	});
 });
@@ -405,11 +414,13 @@ describe("routes and wraps failing", () => {
 describe("reloads and close", () => {
 	it("a reload swapping a route leaves a running request on the old router; the next uses the new one", async () => {
 		const gate = Promise.withResolvers<void>();
+		const runs = Promise.withResolvers<void>();
 		const old = contributing({
 			routes: {
 				"GET /v": {
 					public: true,
 					handler: async () => {
+						runs.resolve();
 						await gate.promise;
 						return { kind: "html", body: "old" };
 					},
@@ -418,7 +429,8 @@ describe("reloads and close", () => {
 		});
 		const server = await served({ "@app/v": old });
 		const running = send(server.port, "GET", "/v");
-		await new Promise((resolve) => setTimeout(resolve, 50));
+		// Running on the old router before the reload: a fixed wait can lose that race on a slow machine.
+		await runs.promise;
 		const next = contributing({
 			routes: { "GET /v": { public: true, handler: async () => ({ kind: "html", body: "new" }) } },
 		});
@@ -431,6 +443,13 @@ describe("reloads and close", () => {
 
 	it("close refuses new requests (503), waits for running ones up to closeTimeout, then seals them (503)", async () => {
 		let sealed: AbortSignal | undefined;
+		// Both routes running before close begins: a fixed wait lost the race on a slow CI runner (459edb38d), where
+		// /stuck arrived after close began, was refused at once and never ran. /quick ends when the test lets it, in the
+		// task that began the close: before any timer, the close's 100 ms included (it slept 30 ms, which a loaded
+		// machine stretched past the close's bound: sealed, 503; ERNDL-1412).
+		const quickRuns = Promise.withResolvers<void>();
+		const quickEnds = Promise.withResolvers<void>();
+		const stuckRuns = Promise.withResolvers<void>();
 		const server = await served(
 			{
 				"@app/slow": contributing({
@@ -438,7 +457,8 @@ describe("reloads and close", () => {
 						"GET /quick": {
 							public: true,
 							handler: async () => {
-								await new Promise((resolve) => setTimeout(resolve, 30));
+								quickRuns.resolve();
+								await quickEnds.promise;
 								return { kind: "html", body: "done" };
 							},
 						},
@@ -446,6 +466,7 @@ describe("reloads and close", () => {
 							public: true,
 							handler: async (_request, ctx: Ctx) => {
 								sealed = ctx.abortSignal;
+								stuckRuns.resolve();
 								return new Promise(() => {});
 							},
 						},
@@ -456,8 +477,9 @@ describe("reloads and close", () => {
 		);
 		const quick = send(server.port, "GET", "/quick");
 		const stuck = send(server.port, "GET", "/stuck");
-		await new Promise((resolve) => setTimeout(resolve, 10));
+		await Promise.all([quickRuns.promise, stuckRuns.promise]);
 		const closing = server.http.close(context);
+		quickEnds.resolve();
 		expect((await server.http.fetch(loopback("/quick"), LOOPBACK)).status).toBe(503);
 		expect((await quick).body.toString()).toBe("done");
 		await closing;
@@ -942,5 +964,93 @@ describe("GC", () => {
 		for (let i = 0; i < 5; i++) await send(server.port, "GET", "/r");
 		await expectCollected(...refs);
 		await server.close();
+	});
+});
+
+describe("request spans (slice 9)", () => {
+	/** An adapter reading a W3C `traceparent` as the carrier of `parent`, its first span. */
+	class W3cTelemetry extends InMemoryTelemetryContext {
+		parent: TelemetryCarrier | undefined;
+		readonly extracted: (TelemetryCarrier | undefined)[] = [];
+
+		override extract(carrier: TelemetryCarrier | undefined): TelemetryContext {
+			this.extracted.push(carrier);
+			if (carrier?.traceparent !== TRACEPARENT || this.parent === undefined) return super.extract(carrier);
+			return super.extract(this.parent);
+		}
+	}
+
+	const TRACEPARENT = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
+
+	const items = contributing({
+		routes: {
+			"GET /items/:id": {
+				public: true,
+				handler: (_request, ctx) => ctx.trace("app.lookup", {}, async () => ({ kind: "json", value: 1 })),
+			},
+			"GET /broken": {
+				public: true,
+				handler: async () => {
+					throw new Error("bug");
+				},
+			},
+		},
+		relays: [
+			{
+				name: "radius",
+				verify: (request) =>
+					request.headers.get("x-relay") === "secret" ? { origin: "https://me.relay.example" } : undefined,
+			},
+		],
+	});
+
+	it("traces a routed request: its method, route pattern and status, never its path; its handler's ctx under it", async () => {
+		const telemetry = new W3cTelemetry();
+		const server = await served({ "@app/items": items }, { config: { telemetry } });
+		expect((await send(server.port, "GET", "/items/secret-id")).status).toBe(200);
+		expect((await send(server.port, "GET", "/broken")).status).toBe(500);
+		expect((await send(server.port, "GET", "/nowhere")).status).toBe(404);
+		await server.close();
+		const requests = telemetry.getSpans().filter(({ name }) => name === "chord.http");
+		expect(requests.map(({ attributes, parentId, status }) => [attributes, parentId, status.status])).toEqual([
+			[{ "chord.host": "client", method: "GET", route: "GET /items/:id", status: 200 }, null, "ok"],
+			[{ "chord.host": "client", method: "GET", route: "GET /broken", status: 500 }, null, "error"],
+		]);
+		expect(JSON.stringify(telemetry.getSpans())).not.toContain("secret-id");
+		const lookup = telemetry.getSpans().find(({ name }) => name === "app.lookup")!;
+		expect(lookup.parentId).toBe(requests[0]!.id);
+	});
+
+	it("continues a W3C traceparent only from a request a contributed relay verified", async () => {
+		const telemetry = new W3cTelemetry();
+		const parent = await telemetry.startSpan({ name: "edge" }, (span) => telemetry.inject(span));
+		telemetry.parent = parent;
+		const server = await served({ "@app/items": items }, { config: { telemetry } });
+		const headers = { traceparent: TRACEPARENT, "x-forwarded-for": "203.0.113.9", "x-relay": "secret" };
+		expect((await send(server.port, "GET", "/items/1", { headers })).status).toBe(200);
+		expect((await send(server.port, "GET", "/items/2", { headers: { traceparent: TRACEPARENT } })).status).toBe(200);
+		await server.close();
+		const spans = telemetry.getSpans();
+		const edge = spans.find(({ name }) => name === "edge")!;
+		expect(spans.filter(({ name }) => name === "chord.http").map(({ parentId }) => parentId)).toEqual([
+			edge.id,
+			null,
+		]);
+	});
+
+	it("takes a relayed traceparent and tracestate only within their bounds and printable (review L2)", async () => {
+		const telemetry = new W3cTelemetry();
+		const server = await served({ "@app/items": items }, { config: { telemetry } });
+		const relay = { "x-forwarded-for": "203.0.113.9", "x-relay": "secret" };
+		const get = (headers: Record<string, string>) =>
+			send(server.port, "GET", "/items/1", { headers: { ...relay, ...headers } });
+		expect((await get({ traceparent: TRACEPARENT, tracestate: "a=1, b=2" })).status).toBe(200);
+		expect((await get({ traceparent: `00-${"a".repeat(300)}` })).status).toBe(200);
+		expect((await get({ traceparent: TRACEPARENT, tracestate: "s".repeat(513) })).status).toBe(200);
+		await server.close();
+		expect(telemetry.extracted).toEqual([
+			{ traceparent: TRACEPARENT, tracestate: "a=1, b=2" },
+			{ traceparent: TRACEPARENT },
+		]);
 	});
 });

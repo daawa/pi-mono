@@ -49,9 +49,6 @@
 			"@earendil-works/chord/plugins/runtime": [
 				"../../../packages/chord/src/node/plugins/runtime.ts"
 			],
-			"@earendil-works/chord/app": [
-				"../../../packages/chord/src/node/app/index.ts"
-			],
 			"@earendil-works/chord/web": [
 				"../../../packages/chord/src/web/index.ts"
 			],
@@ -67,11 +64,8 @@
 			"@earendil-works/chord/tui/launcher": [
 				"../../../packages/chord/src/node/tui/index.ts"
 			],
-			"@earendil-works/chord/old": [
-				"../../../packages/chord/src/old/index.ts"
-			],
-			"@earendil-works/chord/old/node": [
-				"../../../packages/chord/src/old/node.ts"
+			"@earendil-works/chord/sync": [
+				"../../../packages/chord/src/sync/index.ts"
 			],
 			"@test/contracts/*": [
 				"../../chord/test/node/fixtures/plugins/contracts/*.ts"
@@ -109,6 +103,12 @@
 			"@earendil-works/pi-codemode/declarations": [
 				"../../../packages/codemode/src/declarations.ts"
 			],
+			"@earendil-works/pi-codemode/names": [
+				"../../../packages/codemode/src/names.ts"
+			],
+			"@earendil-works/pi-codemode/discovery": [
+				"../../../packages/codemode/src/discovery.ts"
+			],
 			"@earendil-works/pi-codemode/portable": [
 				"../../../packages/codemode/src/portable.ts"
 			],
@@ -126,6 +126,9 @@
 			],
 			"@earendil-works/pi-mcp": [
 				"../../../packages/mcp/src/index.ts"
+			],
+			"@earendil-works/pi-mcp/config-schema": [
+				"../../../packages/mcp/src/config-schema.ts"
 			],
 			"@earendil-works/pi-mcp/oauth": [
 				"../../../packages/mcp/src/oauth/index.ts"
@@ -195,7 +198,8 @@
 	"include": [
 		"./extensions/**/*",
 		"../../*/src/**/*.d.ts",
-		"../test/suite/regressions/8261-subagent-project-trust.test.ts"
+		"../test/suite/regressions/8261-subagent-project-trust.test.ts",
+		"../test/subagent-extension.test.ts"
 	],
 	"exclude": [
 		"**/node_modules/**",

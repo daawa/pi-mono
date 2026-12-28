@@ -19,10 +19,11 @@ const url = new URL(app.ownerLink()).origin;
 
 // 1. What a launcher downloads: the base bundle (an ES module for the sandbox) and the terminal plugins' scripts.
 const scripts = await app.host.get(TuiScripts, {}, context);
-console.log("1. terminal base bundle:", app.tui?.base);
+const shown = scripts.scripts.value;
+console.log("1. terminal base bundle:", app.tui.base);
 console.log(
 	"   terminal plugins:",
-	scripts.set.value.plugins.map(({ name, url: path }) => `${name} ${path}`).join(", "),
+	shown.kind === "built" ? shown.set.plugins.map(({ name, url: path }) => `${name} ${path}`).join(", ") : "(building)",
 );
 scripts.release();
 

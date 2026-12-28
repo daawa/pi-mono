@@ -1,7 +1,7 @@
 {
 	"name": "@earendil-works/chord",
-	"version": "1.5.0",
-	"description": "Object runtime for apps across processes: contracts, documents, a store, links, plugins with hot reload, HTTP, workers, web and terminal clients",
+	"version": "1.12.0",
+	"description": "Object runtime for apps across processes: contracts, documents, a store, links, plugins with hot reload, HTTP, web and terminal clients",
 	"type": "module",
 	"main": "./dist/index.js",
 	"types": "./dist/index.d.ts",
@@ -56,15 +56,35 @@
 			"types": "./dist/telemetry-sqlite/index.d.ts",
 			"import": "./dist/telemetry-sqlite/index.js"
 		},
+		"./telemetry-sqlite/node": {
+			"source": "./src/telemetry-sqlite/node.ts",
+			"types": "./dist/telemetry-sqlite/node.d.ts",
+			"import": "./dist/telemetry-sqlite/node.js"
+		},
+		"./telemetry-ingest": {
+			"source": "./src/telemetry-ingest/index.ts",
+			"types": "./dist/telemetry-ingest/index.d.ts",
+			"import": "./dist/telemetry-ingest/index.js"
+		},
 		"./http": {
 			"source": "./src/node/http/index.ts",
 			"types": "./dist/node/http/index.d.ts",
 			"import": "./dist/node/http/index.js"
 		},
+		"./files": {
+			"source": "./src/node/files/index.ts",
+			"types": "./dist/node/files/index.d.ts",
+			"import": "./dist/node/files/index.js"
+		},
 		"./workers": {
 			"source": "./src/node/workers/index.ts",
 			"types": "./dist/node/workers/index.d.ts",
 			"import": "./dist/node/workers/index.js"
+		},
+		"./compression": {
+			"source": "./src/node/compression.ts",
+			"types": "./dist/node/compression.d.ts",
+			"import": "./dist/node/compression.js"
 		},
 		"./plugins": {
 			"source": "./src/node/plugins/index.ts",
@@ -75,11 +95,6 @@
 			"source": "./src/node/plugins/runtime.ts",
 			"types": "./dist/node/plugins/runtime.d.ts",
 			"import": "./dist/node/plugins/runtime.js"
-		},
-		"./app": {
-			"source": "./src/node/app/index.ts",
-			"types": "./dist/node/app/index.d.ts",
-			"import": "./dist/node/app/index.js"
 		},
 		"./web": {
 			"source": "./src/web/index.ts",
@@ -106,15 +121,10 @@
 			"types": "./dist/node/tui/index.d.ts",
 			"import": "./dist/node/tui/index.js"
 		},
-		"./old": {
-			"source": "./src/old/index.ts",
-			"types": "./dist/old/index.d.ts",
-			"import": "./dist/old/index.js"
-		},
-		"./old/node": {
-			"source": "./src/old/node.ts",
-			"types": "./dist/old/node.d.ts",
-			"import": "./dist/old/node.js"
+		"./sync": {
+			"source": "./src/sync/index.ts",
+			"types": "./dist/sync/index.d.ts",
+			"import": "./dist/sync/index.js"
 		},
 		"./package.json": "./package.json"
 	},
@@ -129,7 +139,7 @@
 	"scripts": {
 		"clean": "node ../../scripts/package-files.mjs clean dist",
 		"build": "tsc -p tsconfig.build.json",
-		"test": "vitest --run",
+		"test": "vitest --run && vitest --run --config vitest.isolated.config.ts",
 		"prepublishOnly": "npm run clean && npm run build"
 	},
 	"keywords": [
@@ -150,13 +160,13 @@
 		"node": ">=22.19.0"
 	},
 	"dependencies": {
-		"@earendil-works/pi-schema": "1.5.0",
-		"@earendil-works/pi-telemetry": "1.5.0"
+		"@earendil-works/pi-schema": "1.12.0",
+		"@earendil-works/pi-telemetry": "1.12.0"
 	},
 	"peerDependencies": {
-		"esbuild": "0.28.2",
-		"react": "19.3.0",
-		"ws": "8.21.0"
+		"esbuild": "^0.28.2",
+		"react": "^19.3.0",
+		"ws": "^8.21.0"
 	},
 	"peerDependenciesMeta": {
 		"esbuild": {
@@ -170,12 +180,15 @@
 		}
 	},
 	"devDependencies": {
+		"@types/jsdom": "30.0.0",
 		"@types/react": "19.2.14",
 		"@types/react-dom": "19.2.3",
 		"@types/ws": "8.18.2",
+		"jsdom": "31.0.1",
+		"miniflare": "5.20261208.1",
 		"react": "19.3.0",
 		"react-dom": "19.3.0",
 		"vitest": "4.1.12",
-		"ws": "8.21.0"
+		"ws": "8.23.2"
 	}
 }
